@@ -1,0 +1,13 @@
+alliance_id,company_name,code,country,language,market,owner_exec_id,status,qr_webinar_ref,qr_diffusion_ref
+A001,Grupo Altavista,ALTAVISTA,MX,es,MX,E01,active,W-ALTAVISTA,D-ALTAVISTA
+A002,Farmacias Del Valle,DELVALLE,MX,es,MX,E02,active,W-DELVALLE,D-DELVALLE
+A003,Transportes Norteña,NORTENA,MX,es,MX,E01,active,W-NORTENA,D-NORTENA
+A004,Cooperativa Andina,ANDINA,CO,es,LATAM,E03,active,W-ANDINA,D-ANDINA
+A005,Banco Pacífico Sur,PACIFICO,PE,es,LATAM,E04,active,W-PACIFICO,D-PACIFICO
+A006,Textiles Monteverde,MONTEVERDE,CO,es,LATAM,E03,active,W-MONTEVERDE,D-MONTEVERDE
+A007,Seguros Horizonte,HORIZONTE,CL,es,LATAM,E04,active,W-HORIZONTE,D-HORIZONTE
+A008,Varejo Bom Preço,BOMPRECO,BR,pt,BR,E05,active,W-BOMPRECO,D-BOMPRECO
+A009,Construtora Serra Azul,SERRAAZUL,BR,pt,BR,E06,active,W-SERRAAZUL,D-SERRAAZUL
+A010,Logística Rio Claro,RIOCLARO,BR,pt,BR,E08,active,W-RIOCLARO,D-RIOCLARO
+A011,Hoteles Costa Brava,COSTABRAVA,MX,es,MX,E02,ended,W-COSTABRAVA,D-COSTABRAVA
+A012,Clínicas Vida Plena,VIDAPLENA,AR,es,LATAM,E04,paused,W-VIDAPLENA,D-VIDAPLENA

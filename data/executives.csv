@@ -1,0 +1,9 @@
+exec_id,name,market,active,max_concurrent_chats,left_on
+E01,Mariana Solís,MX,true,5,
+E02,Diego Paredes,MX,true,5,
+E03,Camila Restrepo,LATAM,true,5,
+E04,Tomás Villalba,LATAM,true,5,
+E05,Renata Albuquerque,BR,true,5,
+E06,Thiago Monteiro,BR,true,5,
+E07,Lucía Ferrer,LATAM,false,0,2026-10-31
+E08,Bruno Castilho,BR,true,3,

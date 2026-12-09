@@ -1,0 +1,31 @@
+lead_id,full_name,phone,email,alliance_id,owner_exec_id,status,created_on,last_inbound_at
+L-0007,Paola Quintero,+57 300 555 0107,paola.quintero@example.com,A006,E07,converted,2026-06-12,2026-08-03T15:20:00Z
+L-0008,Héctor Zamora,+52 55 5550 1122,hector.zamora@example.com,A001,E01,contacted,2026-10-20,2026-10-22T18:02:00Z
+L-0009,Carla Mendoza,+52 55 5550 1140,carla.mendoza@example.com,A002,E02,contacted,2026-10-28,2026-10-29T16:45:00Z
+L-0010,Rodrigo Peña,+56 9 5550 0110,rodrigo.pena@example.com,A007,E04,student,2026-05-04,2026-09-14T13:10:00Z
+L-0018,Sofía Lozano,+52-55-5550-1180,sofia.lozano@example.com,A002,E02,contacted,2026-11-03,2026-11-04T19:30:00Z
+L-0101,Brenda Quiroz,+52 55 5550 2001,brenda.quiroz@example.com,A001,E01,new,2026-07-12,2026-07-12T19:21:00Z
+L-0102,Daniela Rosales,+52 55 5550 2002,daniela.rosales@example.com,A001,E01,student,2026-09-07,2026-09-07T17:51:00Z
+L-0103,Leonardo Aguirre,0052 55 5550-2003,leonardo.aguirre@example.com,A002,E02,contacted,2026-07-21,2026-07-21T15:21:00Z
+L-0104,Abel Navarro,0052 55 5550-2004,abel.navarro@example.com,A003,E01,student,2026-10-01,2026-10-01T17:35:00Z
+L-0105,Gonzalo Aguirre,+52 55 5550 2005,gonzalo.aguirre@example.com,A003,E01,student,2026-09-10,2026-09-10T16:12:00Z
+L-0106,Ulises Galindo,+57 300 555 4001,ulises.galindo@example.com,A004,E03,new,2026-09-01,2026-09-01T16:22:00Z
+L-0107,Verónica Salazar,+57 300 555 4002,veronica.salazar@example.com,A004,E03,contacted,2026-07-05,2026-07-05T13:38:00Z
+L-0108,Irene Herrera,+51 955 550 010,irene.herrera@example.com,A005,E04,converted,2026-09-21,2026-09-21T17:41:00Z
+L-0109,Fabiola Aguirre,+51 955 550 020,fabiola.aguirre@example.com,A005,E04,contacted,2026-09-27,2026-09-27T14:42:00Z
+L-0110,Leonardo Figueroa,+57 300 555 4003,leonardo.figueroa@example.com,A006,E03,contacted,2026-07-22,2026-07-22T18:47:00Z
+L-0111,Daniela Medina,+57 300 555 4004,daniela.medina@example.com,A006,E03,student,2026-08-22,2026-08-22T16:29:00Z
+L-0112,Gloria Trujillo,+56 9 5550 6001,gloria.trujillo@example.com,A007,E04,student,2026-08-19,2026-08-19T13:27:00Z
+L-0113,Priscila Gomes,+5511955530010,priscila.gomes@example.com,A008,E05,converted,2026-08-09,2026-08-09T15:25:00Z
+L-0114,Leandro Freitas,+5511955530020,leandro.freitas@example.com,A008,E05,new,2026-07-14,2026-07-14T15:29:00Z
+L-0115,Vanessa Teixeira,+5511955530030,vanessa.teixeira@example.com,A009,E06,student,2026-07-03,2026-07-03T16:56:00Z
+L-0116,Bianca Siqueira,+5511955530040,bianca.siqueira@example.com,A009,E06,contacted,2026-10-14,2026-10-14T18:32:00Z
+L-0117,Eduardo Vasconcelos,+55 11 95553-0050,eduardo.vasconcelos@example.com,A010,E08,student,2026-10-11,2026-10-11T15:14:00Z
+L-0118,Emilio Valencia,0052 55 5550-2006,emilio.valencia@example.com,A011,E02,contacted,2026-08-26,2026-08-26T18:20:00Z
+L-0119,Pablo Zapata,+525555502007,pablo.zapata@example.com,A011,E02,new,2026-08-17,2026-08-17T17:32:00Z
+L-0120,Gonzalo Cordero,+54 9 11 5550-7001,gonzalo.cordero@example.com,A012,E04,converted,2026-09-27,2026-09-27T19:58:00Z
+L-0121,Alejandro Navarro,0052 55 5550-2008,alejandro.navarro@example.com,A002,E02,converted,2026-08-07,2026-08-07T13:12:00Z
+L-0122,Irene Orozco,+56 9 5550 6002,irene.orozco@example.com,A007,E04,contacted,2026-10-24,2026-10-24T17:11:00Z
+L-0123,Marcelo Cardoso,+55 11 95553-0060,marcelo.cardoso@example.com,A010,E08,student,2026-07-02,2026-07-02T15:59:00Z
+L-0124,Beatriz Ibarra,+51 955 550 030,beatriz.ibarra@example.com,A005,E04,converted,2026-10-15,2026-10-15T18:50:00Z
+L-0125,Raquel Jaramillo,+573005554005,raquel.jaramillo@example.com,A004,E03,new,2026-07-26,2026-07-26T18:16:00Z

@@ -1,0 +1,23 @@
+.env
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+eval/results/*.json
+eval/results/*.md
+!eval/results/.gitkeep
+
+# delivery zip built by scripts/package.py
+dist/
+# personal study notes, not part of the delivery
+docs/GUIA_ESTUDIO.md
+# local tool settings
+.claude/
+# test brief and a duplicate of data/
+docs/*.pdf
+docs/Alianzas test - candidate dataset/
