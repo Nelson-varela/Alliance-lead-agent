@@ -7,14 +7,16 @@ import json
 import uuid
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from leads_agent.api.deps import CtxDep, DispatcherDep, conversation_view, now_iso, stamp
 from leads_agent.api.schemas import SimulateIn, WebhookEvent
 from leads_agent.llm import streaming
 from leads_agent.llm.intake_agent import PROMPT_VERSION as INTAKE_PROMPT
+from leads_agent.service.reliability_demo import run_demo
 from leads_agent.service.replay import load_events, replay
+from leads_agent.store.repo import seed
 
 router = APIRouter()
 
@@ -71,3 +73,20 @@ async def simulate_stream(body: SimulateIn, ctx: CtxDep, dispatcher: DispatcherD
 async def replay_sample(ctx: CtxDep) -> dict[str, int]:
     """Replay data/webhook_events.jsonl into the live database (idempotent: a second call is all duplicates)."""
     return await replay(ctx, load_events(ctx.settings.data_dir / "webhook_events.jsonl"))
+
+
+@router.post("/api/reset")
+async def reset_data(request: Request, ctx: CtxDep) -> dict[str, int]:
+    """Demo only: delete every conversation, lead and cost record, then load the dataset's reference data
+    again (alliances, executives, numbers, existing leads), as on a fresh install."""
+    if request.app.state.loadtest.get("status") == "running":
+        raise HTTPException(409, "a load test is running; wait for it to finish")
+    ctx.repo.wipe()
+    request.app.state.loadtest = {"status": "idle"}
+    return seed(ctx.repo, ctx.settings.data_dir)
+
+
+@router.post("/api/demo/reliability")
+async def reliability_demo(ctx: CtxDep) -> dict[str, Any]:
+    """Demo only: duplicate delivery, same person from a new phone, and a full re-delivery, with evidence."""
+    return await run_demo(ctx, now_iso())

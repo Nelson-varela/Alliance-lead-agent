@@ -44,3 +44,8 @@ class ExecMessageIn(BaseModel):
 
 class DeactivateIn(BaseModel):
     left_on: str | None = None
+
+
+class MoveWaitingIn(BaseModel):
+    to_exec_id: str
+    count: int = 5

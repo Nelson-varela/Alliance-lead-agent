@@ -73,6 +73,35 @@ def test_a_chat_without_name_and_email_cannot_be_handed_to_an_executive(ctx):  #
     assert ctx.repo.get_conversation(incomplete["conv_id"])["handler_exec_id"] == incomplete["handler_exec_id"]
 
 
+def test_supervisor_moves_the_oldest_waiting_chats(ctx):
+    oldest = [c["conv_id"] for c in ctx.repo.waiting_of("E06", 10)]
+    assert len(oldest) == 4  # the webinar's FIFO
+    r = actions.move_waiting(ctx, "E06", "E05", 2, NOW)  # E05 is full: they join E05's line
+    assert r == {"moved": 2, "now_chatting": 0, "waiting_for_target": 2, "other_market": 0}
+    moved = [ctx.repo.get_conversation(c) for c in oldest[:2]]
+    assert all((c["handler_exec_id"], c["queue"]) == ("E05", "exec_waiting") for c in moved)
+    assert [c["conv_id"] for c in ctx.repo.waiting_of("E06", 10)] == oldest[2:]  # the newer two stay with E06
+
+
+def test_moving_to_someone_with_a_free_slot_starts_the_chat(ctx):
+    chat = ctx.repo.conversations("handler_exec_id = 'E01' AND queue = 'exec'")[0]
+    actions.close_conversation(ctx, chat["conv_id"], "lost", NOW)  # nobody waits in MX: E01 keeps a free slot
+    r = actions.move_waiting(ctx, "E06", "E01", 2, NOW)
+    assert r == {"moved": 2, "now_chatting": 1, "waiting_for_target": 1, "other_market": 2}
+    assert ctx.repo.exec_loads()["E01"] == 5  # never above capacity
+
+
+@pytest.mark.parametrize("target", ["E06", "E07", "E99"])
+def test_bulk_move_refuses_a_bad_target(ctx, target):
+    with pytest.raises(actions.ActionError):
+        actions.move_waiting(ctx, "E06", target, 1, NOW)
+
+
+def test_report_shows_the_oldest_wait(ctx):
+    e06 = next(e for e in build_report(ctx.repo, ctx.settings)["queues"]["executives"] if e["exec_id"] == "E06")
+    assert e06["waiting"] == 4 and e06["oldest_waiting_at"] == ctx.repo.waiting_of("E06", 1)[0]["ready_at"]
+
+
 def test_executive_leaves_and_nothing_is_lost(ctx):  # the brief's core pain
     owned_before = [c for c in ctx.repo.conversations("handler_exec_id = 'E08'")]
     result = actions.deactivate_executive(ctx, "E08", "2026-11-19", NOW)

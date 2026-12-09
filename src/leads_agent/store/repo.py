@@ -54,6 +54,18 @@ class Repo(ReportQueries):
             for r in self._all("SELECT * FROM executives ORDER BY exec_id")
         }
 
+    # children first, so the foreign keys never block a delete
+    ALL_TABLES = ("extractions", "llm_calls", "assignments", "messages", "conversations", "inbox_events",
+                   "lead_phones", "leads", "business_numbers", "executives", "alliances")
+
+    def wipe(self) -> None:
+        """Delete every row (the server keeps the file open, so the file itself cannot be deleted).
+        Call `seed` afterwards to get back to a freshly installed CRM."""
+        for table in self.ALL_TABLES:
+            self.db.execute(f"DELETE FROM {table}")
+        self.db.execute("DELETE FROM sqlite_sequence")
+        self.db.commit()
+
     def business_numbers(self) -> list[Row]:
         return self._all("SELECT * FROM business_numbers ORDER BY market")
 
@@ -167,6 +179,12 @@ class Repo(ReportQueries):
         """Takes a SQL fragment: for `store/` and tests only. Services use the named methods."""
         return self._all(f"SELECT * FROM conversations WHERE {where} ORDER BY conv_id", params)
 
+    def conversations_of_contacts(self, wa_ids: list[str]) -> list[Row]:
+        if not wa_ids:
+            return []
+        marks = ",".join("?" * len(wa_ids))
+        return self._all(f"SELECT * FROM conversations WHERE wa_id IN ({marks}) ORDER BY conv_id", wa_ids)
+
     def exec_loads(self) -> dict[str, int]:
         """Open chats each executive holds right now. Historical CRM leads do not count (D5)."""
         rows = self._all(
@@ -174,6 +192,11 @@ class Repo(ReportQueries):
             "WHERE queue = 'exec' AND state != 'closed' AND handler_exec_id IS NOT NULL GROUP BY handler_exec_id"
         )
         return {r["handler_exec_id"]: r["n"] for r in rows}
+
+    def waiting_of(self, exec_id: str, limit: int) -> list[Row]:
+        """One executive's waiting chats, oldest first."""
+        return self._all("SELECT * FROM conversations WHERE queue = 'exec_waiting' AND handler_exec_id = ? "
+                         "ORDER BY ready_at, conv_id LIMIT ?", (exec_id, limit))
 
     def waiting_for(self, market: str) -> list[Row]:
         """exec_waiting conversations of a market, oldest first (the FIFO)."""

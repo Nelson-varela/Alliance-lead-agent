@@ -172,10 +172,12 @@
     <button data-tab="dash" class="on">Dashboard</button>
     <button data-tab="sim">Chat simulator</button>
     <button data-tab="convs">Conversations</button>
+    <button data-tab="leads">Leads</button>
   </nav>
   <span class="spacer"></span>
   <span class="muted" id="mode"></span>
   <button class="b ghost" id="replay">Replay sample file</button>
+  <button class="b ghost" id="reset" title="Delete every conversation, lead and cost record">Delete all data</button>
   <button class="b ghost" id="refresh">Refresh</button>
 </header>
 <main>
@@ -191,7 +193,20 @@
       <div class="panel s5"><h3>Which QR works better</h3><p class="sub">Webinar vs flyer, from scan to executive, with what a lead costs</p><div id="g-source"></div></div>
       <div class="panel s6"><h3>Executive load</h3><p class="sub">Open chats against each executive's limit</p><div id="loads"></div></div>
       <div class="panel s6"><h3>Supervisor queue</h3><p class="sub">Leads that need a person to decide</p><div id="sup"></div><div id="g-sup" style="margin-top:10px"></div></div>
+      <div class="panel s12"><h3>Waiting for an executive</h3><p class="sub">Leads with an owner whose executive has no free slot. The oldest wait is the number to watch; move the oldest ones to someone with room (same market first: the lead may speak another language).</p><div id="waitq"></div></div>
       <div class="panel s12"><h3>Speed</h3><p class="sub">Real model latency; conversation times come from replay, so they are simulated</p><div id="g-time"></div></div>
+      <div class="panel s12" id="rel"><h3>Reliability demo</h3><p class="sub">Three checks on this CRM, through the same pipeline as the webhook: a message delivered twice, one person writing from two phones, and everything delivered again out of order. Fictional people; each run uses new ones.</p>
+        <button class="b" id="rel-run">Run reliability checks</button>
+        <div id="rel-out" style="margin-top:12px"></div></div>
+      <div class="panel s12" id="lt"><h3>Webinar workload test</h3><p class="sub">People scan one webinar QR at the same time and answer the agent (3 messages each). Goal: first reply in under a minute.</p>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <label class="muted">People <input id="lt-people" type="number" min="1" max="500" value="500" style="width:80px"></label>
+          <label class="muted">Model takes <select id="lt-lat"><option value="1">1 s</option><option value="2" selected>2 s</option><option value="3">3 s</option><option value="5">5 s</option></select></label>
+          <label class="muted" title="Saved people show up in the funnel, the queues and Conversations. Delete all data removes them."><input id="lt-save" type="checkbox" checked> save the people in the CRM</label>
+          <label class="muted" title="Sends the burst to the configured model: it costs tokens and can hit rate limits"><input id="lt-real" type="checkbox"> use the real model (costs tokens)</label>
+          <button class="b" id="lt-run">Run webinar burst</button>
+        </div>
+        <div id="lt-out" style="margin-top:12px"></div></div>
       <div class="panel s12"><h3>Cost</h3><p class="sub">Model tokens at the configured price + delivered WhatsApp messages (Meta bills only business-to-user messages)</p><div id="cost"></div></div>
     </div>
     <details class="more"><summary>Detail tables</summary>
@@ -229,6 +244,21 @@
   </section>
 
   <!-- ========================== CONVERSATIONS ========================== -->
+  <!-- ============================ LEADS ============================ -->
+  <section id="leads" class="hide">
+    <div class="card"><h3>Leads in the CRM</h3>
+      <p class="muted">The 30 leads that were in the CRM before the events (historical) and every lead the agent created. Click a conversation to read it.</p>
+      <div class="row">
+        <input id="l-q" placeholder="Search name, email, phone or lead id" style="min-width:280px">
+        <select id="l-status"><option value="">every status</option><option>new</option><option>contacted</option><option>converted</option><option>student</option></select>
+        <select id="l-origin"><option value="">historical and new</option><option value="agent">created by the agent</option><option value="historical">historical CRM</option></select>
+        <select id="l-alliance"><option value="">every alliance</option></select>
+      </div>
+      <div id="l-sum" class="muted" style="margin:6px 0 8px"></div>
+      <div style="max-height:620px;overflow:auto" id="l-list"></div>
+    </div>
+  </section>
+
   <section id="convs" class="hide">
     <div class="grid two">
       <div class="card"><h3>Conversations</h3>
@@ -256,7 +286,7 @@ let META = null, CUR_SIM = null, CUR_CONV = null;
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
   document.querySelectorAll("main > section").forEach(s => s.classList.toggle("hide", s.id !== b.dataset.tab));
-  if (b.dataset.tab === "dash") loadDash(); if (b.dataset.tab === "convs") loadConvs();
+  if (b.dataset.tab === "dash") loadDash(); if (b.dataset.tab === "convs") loadConvs(); if (b.dataset.tab === "leads") loadLeads();
 });
 
 // ------------------------------------------------------------- dashboard
@@ -308,7 +338,7 @@ async function loadDash(auto = false) {
   const sig = JSON.stringify(r);
   if (auto && (sig === LAST_DASH || document.activeElement?.closest("#dash select, #dash input"))) return;
   LAST_DASH = sig;
-  const picked = Object.fromEntries([...document.querySelectorAll("#dash select[id]")].map(s => [s.id, s.value]));
+  const picked = Object.fromEntries([...document.querySelectorAll("#dash select[id], #dash input[id]")].map(s => [s.id, s.value]));
 
   const kp = [["Scans", t.scanned, "QR scans / first messages", PAL[0]], ["Leads", t.leads, share(t.leads, t.scanned) + " of scans", PAL[4]],
     ["Handed off", t.handed_off, "with an executive", PAL[1]], ["Waiting", t.waiting, "for a free slot", PAL[2]], ["Sold", t.sold, "closed as won", PAL[3]],
@@ -349,6 +379,8 @@ async function loadDash(auto = false) {
   $("#sup").innerHTML = q.supervisor.length ? "<table><tr><th>conv</th><th>reason</th><th>lead</th><th></th></tr>" + q.supervisor.map(s => `<tr><td><a class=link onclick="openConv('${s.conv_id}')">${s.conv_id}</a></td><td><span class="tag warn">${esc(s.reason)}</span></td><td>${esc(s.name || "-")}</td><td>${assignSelect(s.conv_id)}</td></tr>`).join("") + "</table>" : "<div class=empty>queue is empty</div>";
   const reasons = {}; q.supervisor.forEach(s => reasons[s.reason] = (reasons[s.reason] || 0) + 1);
   $("#g-sup").innerHTML = Object.keys(reasons).length > 1 ? hbars(Object.entries(reasons).map(([k, v]) => ({label: k, value: v})), PAL[3]) : "";
+
+  $("#waitq").innerHTML = waitingPanel(q.executives);
 
   const L = r.llm_latency, ms = v => v == null ? "-" : v < 1000 ? v + " ms" : (v / 1000).toFixed(2) + " s";
   $("#g-time").innerHTML = `<div class="tiles"><div class="tile"><span>Model answer p50</span><b>${ms(L.overall.p50_ms)}</b></div><div class="tile"><span>Model answer p95</span><b>${ms(L.overall.p95_ms)}</b></div>` +
@@ -511,6 +543,104 @@ async function openConv(id) {
 async function doClose(o) { try { await api(`/api/conversations/${CUR_CONV}/close`, {outcome: o}); toast("closed as " + o); openConv(CUR_CONV); } catch (e) { toast(e.message); } }
 async function doSay(ex) { try { await api(`/api/conversations/${CUR_CONV}/messages`, {exec_id: ex, text: $("#x-text").value}); openConv(CUR_CONV); } catch (e) { toast(e.message); } }
 
+// ---------------------------------------------------------- waiting for an executive (supervisor bulk move)
+function waitingPanel(execs) {
+  const rows = execs.filter(e => e.waiting > 0).sort((a, b) => b.waiting - a.waiting);
+  if (!rows.length) return '<div class="empty">Nobody is waiting: every lead with a name and email is with an executive.</div>';
+  const targets = from => execs.filter(e => e.active && e.exec_id !== from.exec_id)
+    .map(e => ({e, free: Math.max(e.max - e.open_chats, 0), same: e.market === from.market}))
+    .sort((a, b) => (b.same - a.same) || (b.free - a.free) || a.e.exec_id.localeCompare(b.e.exec_id))
+    .map(({e, free, same}) => `<option value="${esc(e.exec_id)}" data-other="${same ? "" : "1"}">${esc(e.exec_id)} ${esc(e.name)} · ${esc(e.market)} · ${free ? free + " free" : "full"}${same ? "" : " · other market"}</option>`).join("");
+  return "<table><tr><th>executive</th><th>market</th><th>waiting</th><th>oldest wait</th><th>move the oldest</th></tr>" + rows.map(e => {
+    const wait = e.oldest_waiting_at ? (Date.now() - Date.parse(e.oldest_waiting_at)) / 1000 : null;
+    return `<tr><td>${esc(e.exec_id)} ${esc(e.name)}</td><td>${esc(e.market)}</td><td><b>${num(e.waiting)}</b></td><td>${dur(wait)}</td>` +
+      `<td><input id="mw-n-${esc(e.exec_id)}" type="number" min="1" max="${e.waiting}" value="${Math.min(e.waiting, 5)}" style="width:70px"> to ` +
+      `<select id="mw-to-${esc(e.exec_id)}">${targets(e)}</select> <button class="b" onclick="moveWaiting('${esc(e.exec_id)}')">Move</button></td></tr>`;
+  }).join("") + "</table>";
+}
+async function moveWaiting(from) {
+  const sel = $("#mw-to-" + from), to = sel.value, count = +$("#mw-n-" + from).value;
+  if (sel.selectedOptions[0]?.dataset.other && !confirm(`${to} works another market: these leads may speak another language. Move them anyway?`)) return;
+  try {
+    const r = await api(`/api/executives/${from}/move-waiting`, {to_exec_id: to, count});
+    toast(`Moved ${r.moved}: ${r.now_chatting} now chatting with ${to}, ${r.waiting_for_target} waiting in ${to}'s line`);
+    loadDash();
+  } catch (e) { toast(e.message); }
+}
+
+// ---------------------------------------------------------- leads
+let LEADS = [];
+const STATUS_TAG = {converted: "ok", student: "ok", contacted: "warn"};
+async function loadLeads() {
+  LEADS = await api("/api/leads");
+  const sel = $("#l-alliance"), keep = sel.value, ids = [...new Set(LEADS.map(l => l.alliance_id).filter(Boolean))].sort();
+  sel.innerHTML = '<option value="">every alliance</option>' + ids.map(a => `<option>${esc(a)}</option>`).join(""); sel.value = keep;
+  drawLeads();
+}
+function drawLeads() {
+  const q = $("#l-q").value.trim().toLowerCase(), st = $("#l-status").value, og = $("#l-origin").value, al = $("#l-alliance").value;
+  const rows = LEADS.filter(l => (!st || l.status === st) && (!og || l.origin === og) && (!al || l.alliance_id === al) &&
+    (!q || [l.lead_id, l.full_name, l.email, l.phones].some(v => String(v || "").toLowerCase().includes(q))));
+  const count = k => rows.filter(l => l.status === k).length;
+  $("#l-sum").innerHTML = `${num(rows.length)} of ${num(LEADS.length)} leads &middot; new ${num(count("new"))} &middot; contacted ${num(count("contacted"))} &middot; converted ${num(count("converted"))} &middot; student ${num(count("student"))}`;
+  const shown = rows.slice(0, 600);
+  $("#l-list").innerHTML = "<table><tr><th>lead</th><th>name</th><th>email</th><th>phones</th><th>alliance</th><th>owner</th><th>status</th><th>origin</th><th>chats</th><th>latest conversation</th><th>created</th></tr>" +
+    shown.map(l => `<tr><td>${esc(l.lead_id)}</td><td>${esc(l.full_name)}</td><td>${esc(l.email)}</td><td>${esc(l.phones || "-")}</td>` +
+      `<td title="${esc(l.company_name)}">${esc(l.alliance_id || "-")}</td>` +
+      `<td>${esc(l.owner_exec_id || "-")}${l.owner_exec_id && !l.owner_active ? ' <span class="tag bad">inactive</span>' : ""}</td>` +
+      `<td><span class="tag ${STATUS_TAG[l.status] || ""}">${esc(l.status)}</span></td><td>${esc(l.origin)}</td><td>${num(l.conversations)}</td>` +
+      `<td>${l.last_conv ? `<a class=link onclick="openConv('${esc(l.last_conv)}')">${esc(l.last_conv)}</a> <span class="muted">${esc(l.last_outcome || l.last_queue)}</span>` : "-"}</td>` +
+      `<td>${esc((l.created_on || "").slice(0, 10))}</td></tr>`).join("") + "</table>" +
+    (rows.length > shown.length ? `<p class="muted">Showing the first ${shown.length}; search or filter to narrow down.</p>` : "");
+}
+["#l-q", "#l-status", "#l-origin", "#l-alliance"].forEach(s => $(s).addEventListener(s === "#l-q" ? "input" : "change", drawLeads));
+
+// ---------------------------------------------------------- reliability demo
+$("#rel-run").onclick = async () => {
+  const btn = $("#rel-run"), out = $("#rel-out");
+  btn.disabled = true; out.innerHTML = '<span class="muted">Running...</span>';
+  try {
+    const r = await api("/api/demo/reliability", {});
+    const link = id => `<a class=link onclick="openConv('${id}')">${id}</a>`;
+    out.innerHTML = r.checks.map(c => `<div style="padding:8px 0;border-top:1px solid #e5e7eb"><b style="color:${c.passed ? "#15803d" : "#b91c1c"}">${c.passed ? "&#10003; passed" : "&#10007; failed"}</b> &middot; <b>${esc(c.title)}</b>` +
+      `<div class="muted" style="margin-top:4px">${esc(c.evidence)}</div>` + (c.conv_ids.length ? `<div style="margin-top:4px">Open: ${c.conv_ids.map(link).join(" &middot; ")}</div>` : "") + `</div>`).join("");
+    loadDash(true);
+  } catch (e) { toast(e.message); out.innerHTML = ""; }
+  finally { btn.disabled = false; }
+};
+
+// ---------------------------------------------------------- webinar workload test
+async function ltStatus() {
+  const s = await api("/api/loadtest"), out = $("#lt-out");
+  if (s.status === "idle") { out.innerHTML = ""; return; }
+  $("#lt-run").disabled = s.status === "running";
+  if (s.status === "error") { out.innerHTML = `<span class="muted">Failed: ${esc(s.detail)}</span>`; return; }
+  const model = s.real_model ? "the real model" : `a simulated model that takes ${s.model_latency_s} s`;
+  if (s.status === "running") {
+    const pct = Math.round(100 * s.events_done / s.events_total);
+    out.innerHTML = `<div class="muted">Running: ${num(s.people)} people against ${model}. ${num(s.events_done)} of ${num(s.events_total)} messages handled</div>` +
+      `<div style="height:8px;background:#e5e7eb;border-radius:4px;margin-top:6px"><div style="height:8px;width:${pct}%;background:#2563eb;border-radius:4px"></div></div>`;
+    return;
+  }
+  const f = s.first_reply, st = s.stored, ok = f.under_60s === f.people && s.errors === 0;
+  const tile = (k, v) => `<div class="tile"><span>${k}</span><b>${v}</b></div>`;
+  const link = id => `<a class=link onclick="openConv('${id}')">${id}</a>`;
+  const where = s.save_to_crm
+    ? `Saved in the CRM as ${link(st.first_conv)} to ${link(st.last_conv)}: look for them in Conversations, the funnel (alliance ${esc(s.alliance_id)}) and the queues. <b>Delete all data</b> removes them.`
+    : "Ran on a throwaway database that was deleted at the end: nothing was saved in the CRM.";
+  const execs = Object.entries(st.by_executive).map(([e, n]) => `${esc(e)} ${n}`).join(", ") || "none";
+  out.innerHTML = `<div class="muted" style="margin-bottom:8px">${num(s.people)} people against ${model}: ${ok ? "<b style='color:#15803d'>goal met</b>" : "<b style='color:#b45309'>goal missed</b>"}, first reply under 60 s for ${num(f.under_60s)} of ${num(f.people)}</div><div class="tiles">` +
+    tile("First reply, median", f.median_s + " s") + tile("First reply, p95", f.p95_s + " s") + tile("First reply, slowest", f.max_s + " s") +
+    tile("Whole burst", s.duration_s + " s") + tile("Messages per second", s.events_per_s) + tile("Errors", s.errors) +
+    tile("Conversations stored", num(st.conversations)) + tile("Leads created", num(st.leads)) + tile("With an executive", num(st.with_executive)) +
+    tile("Waiting in a FIFO", num(st.waiting)) + tile("Without an owner", num(s.unowned)) + `</div>` +
+    `<p class="muted" style="margin:10px 0 0">Executives now holding them: ${execs}. ${where}</p>`;
+}
+$("#lt-run").onclick = async () => {
+  try { await api("/api/loadtest", {people: +$("#lt-people").value, model_latency_s: +$("#lt-lat").value, real_model: $("#lt-real").checked, save_to_crm: $("#lt-save").checked}); ltStatus(); }
+  catch (e) { toast(e.message); }
+};
+
 $("#refresh").onclick = () => { loadDash(); loadConvs(); };
 
 // ------------------------------------------------- auto-refresh (polling every 2 s)
@@ -530,8 +660,13 @@ setInterval(async () => {
     if (!SENDING && /^C-\d+$/.test(sim) && $("#s-chat").offsetParent) await pollChat("#s-chat", "#s-state", sim);
     if (typeof CUR_CONV === "string" && CUR_CONV && $("#c-chat").offsetParent) await pollChat("#c-chat", "#c-state", CUR_CONV);
     if ($("#dash") && $("#dash").offsetParent) await loadDash(true);
+    if ($("#lt") && $("#lt").offsetParent) await ltStatus();
   } catch (e) { /* server restarting or conversation not created yet: try again next tick */ }
 }, 2000);
+$("#reset").onclick = async () => {
+  if (!confirm("Delete ALL conversations, leads, messages and costs? The alliances, executives and the 30 existing CRM leads are loaded again. This cannot be undone.")) return;
+  try { await api("/api/reset", {}); location.reload(); } catch (e) { toast(e.message); }
+};
 $("#replay").onclick = async () => { const s = await api("/api/replay", {}); toast(`replayed: ${s.processed} new, ${s.duplicate} duplicates`); loadDash(); };
 initSim().then(loadDash);
 </script>

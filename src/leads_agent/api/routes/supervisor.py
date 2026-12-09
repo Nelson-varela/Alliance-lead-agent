@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 
 from leads_agent.api.deps import CtxDep, conversation_view, now_iso
-from leads_agent.api.schemas import CloseIn, DeactivateIn, ExecMessageIn, ReassignIn
+from leads_agent.api.schemas import CloseIn, DeactivateIn, ExecMessageIn, MoveWaitingIn, ReassignIn
 from leads_agent.service import actions
 
 router = APIRouter()
@@ -59,3 +59,11 @@ async def deactivate(exec_id: str, body: DeactivateIn, ctx: CtxDep) -> dict[str,
 @router.post("/api/sweep")
 async def sweep(ctx: CtxDep, as_of: str | None = None) -> dict[str, int]:
     return actions.sweep(ctx, as_of or now_iso())
+
+
+@router.post("/api/executives/{exec_id}/move-waiting")
+async def move_waiting(exec_id: str, body: MoveWaitingIn, ctx: CtxDep) -> dict[str, int]:
+    """Move the oldest chats waiting for `exec_id` to another executive (supervisor bulk action)."""
+    if exec_id not in ctx.repo.executives():
+        raise HTTPException(404, "unknown executive")
+    return _run(actions.move_waiting, ctx, exec_id, body.to_exec_id, body.count, now_iso())

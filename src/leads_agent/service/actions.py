@@ -104,6 +104,27 @@ def reassign(ctx: Ctx, conv_id: str, to_exec_id: str, now: str, reason: str = "s
     return ctx.repo.get_conversation(conv_id)  # type: ignore[return-value]
 
 
+def move_waiting(ctx: Ctx, from_exec: str, to_exec: str, count: int, now: str) -> dict[str, int]:
+    """Supervisor moves the `count` OLDEST chats waiting for one executive to another. Each one goes straight
+    into a chat if the target has a free slot, otherwise to the head of the target's waiting line. Moving to
+    another market is allowed (the supervisor decides) but counted: the lead may speak another language."""
+    if from_exec == to_exec:
+        raise ActionError("pick a different executive")
+    target = ctx.repo.executives().get(to_exec)
+    if not target or not target.active:
+        raise ActionError(f"{to_exec} is not an active executive")
+    if count < 1:
+        raise ActionError("move at least one chat")
+    markets = {a.alliance_id: a.market for a in ctx.repo.alliances()}
+    result = {"moved": 0, "now_chatting": 0, "waiting_for_target": 0, "other_market": 0}
+    for conv in ctx.repo.waiting_of(from_exec, count):
+        after = reassign(ctx, conv["conv_id"], to_exec, now, reason="supervisor_bulk_move")
+        result["moved"] += 1
+        result["now_chatting" if after["queue"] == "exec" else "waiting_for_target"] += 1
+        result["other_market"] += markets.get(conv["alliance_id"]) != target.market
+    return result
+
+
 def _assign(ctx: Ctx, conv: Row, exec_id: str, queue: str, reason: str, now: str) -> None:
     repo = ctx.repo
     with_exec = queue == "exec"

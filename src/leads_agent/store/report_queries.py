@@ -63,6 +63,10 @@ class ReportQueries:
         rows = self._all("SELECT handler_exec_id, COUNT(*) n FROM conversations WHERE queue='exec_waiting' GROUP BY 1")
         return {r["handler_exec_id"]: r["n"] for r in rows}
 
+    def oldest_waiting_by_executive(self) -> dict[str, str]:
+        rows = self._all("SELECT handler_exec_id, MIN(ready_at) t FROM conversations WHERE queue='exec_waiting' GROUP BY 1")
+        return {r["handler_exec_id"]: r["t"] for r in rows}
+
     def supervisor_queue(self) -> list[Row]:
         return self._all(
             "SELECT c.conv_id, c.queue_reason AS reason, c.alliance_id, c.name, c.email, c.wa_id, c.flags "
@@ -73,6 +77,21 @@ class ReportQueries:
 
     def intake_in_progress(self) -> int:
         return self._all("SELECT COUNT(*) n FROM conversations WHERE queue='ai_intake'")[0]["n"]
+
+    def leads_overview(self) -> list[Row]:
+        """Every lead with who owns it and where its latest conversation is. Newest agent leads first."""
+        latest = "(SELECT c.{col} FROM conversations c WHERE c.lead_id = l.lead_id ORDER BY c.conv_id DESC LIMIT 1)"
+        return self._all(
+            "SELECT l.lead_id, l.full_name, l.email, l.alliance_id, a.company_name, l.owner_exec_id, "
+            "e.name AS owner_name, e.active AS owner_active, l.status, l.origin, l.created_on, l.last_inbound_at, "
+            "(SELECT group_concat(p.phone, ', ') FROM lead_phones p WHERE p.lead_id = l.lead_id) AS phones, "
+            "(SELECT COUNT(*) FROM conversations c WHERE c.lead_id = l.lead_id) AS conversations, "
+            f"{latest.format(col='conv_id')} AS last_conv, {latest.format(col='queue')} AS last_queue, "
+            f"{latest.format(col='outcome')} AS last_outcome "
+            "FROM leads l LEFT JOIN alliances a ON a.alliance_id = l.alliance_id "
+            "LEFT JOIN executives e ON e.exec_id = l.owner_exec_id "
+            "ORDER BY l.origin = 'agent' DESC, l.lead_id DESC"
+        )
 
     def unowned_count(self) -> int:
         """D6 invariant: conversations parked with nobody accountable. Must always be 0."""

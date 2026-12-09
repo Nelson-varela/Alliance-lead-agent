@@ -254,6 +254,19 @@ class FakeClient:
         )
 
 
+@dataclass
+class SlowFakeClient(FakeClient):
+    """FakeClient that takes `latency_s` per call: for load tests that want a realistic model delay at no cost."""
+
+    latency_s: float = 2.0
+
+    async def complete_json(self, *, task: str, system: str, user: str, key: str) -> LLMResponse:
+        await asyncio.sleep(self.latency_s)
+        resp = await super().complete_json(task=task, system=system, user=user, key=key)
+        resp.model = "simulated (load test)"  # shown apart from real models in the cost panel
+        return resp
+
+
 def build_client(settings: Settings | None = None) -> LLMClient:
     s = settings or get_settings()
     fake = FakeClient()

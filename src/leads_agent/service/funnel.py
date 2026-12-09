@@ -33,12 +33,12 @@ def totals(repo: Repo) -> dict[str, int]:
 
 
 def queues(repo: Repo) -> dict[str, Any]:
-    loads, waiting = repo.exec_loads(), repo.waiting_by_executive()
+    loads, waiting, oldest = repo.exec_loads(), repo.waiting_by_executive(), repo.oldest_waiting_by_executive()
     return {
         "executives": [
             {"exec_id": e.exec_id, "name": e.name, "market": e.market, "active": e.active,
              "open_chats": loads.get(e.exec_id, 0), "max": e.max_concurrent_chats,
-             "waiting": waiting.get(e.exec_id, 0)}
+             "waiting": waiting.get(e.exec_id, 0), "oldest_waiting_at": oldest.get(e.exec_id)}
             for e in repo.executives().values()
         ],
         "supervisor": repo.supervisor_queue(),

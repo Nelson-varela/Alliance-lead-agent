@@ -33,6 +33,12 @@ async def conversations(ctx: CtxDep, queue: str | None = None, limit: int = 200)
     return [{k: row[k] for k in _LIST_FIELDS} for row in ctx.repo.list_conversations(queue)[:limit]]
 
 
+@router.get("/api/leads")
+async def leads(ctx: CtxDep) -> list[dict[str, Any]]:
+    """Every lead in the CRM (historical + created by the agent) with owner, status and latest conversation."""
+    return ctx.repo.leads_overview()
+
+
 @router.get("/api/conversations/{conv_id}")
 async def conversation(conv_id: str, ctx: CtxDep) -> dict[str, Any]:
     return conversation_view(ctx, conv_id)

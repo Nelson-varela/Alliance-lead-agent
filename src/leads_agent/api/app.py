@@ -4,6 +4,7 @@
   routes/reporting.py   funnel, report, conversations
   routes/supervisor.py  reassign, close, executive reply, deactivate, sweep
   routes/simulator.py   chat simulator (with streaming) and sample replay
+  routes/loadtest.py    simulated webinar burst on a throwaway database
   dispatcher.py         per-contact event queues
 """
 
@@ -16,7 +17,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 
 from leads_agent.api.dispatcher import Dispatcher
-from leads_agent.api.routes import reporting, simulator, supervisor, webhook
+from leads_agent.api.routes import loadtest, reporting, simulator, supervisor, webhook
 from leads_agent.config import Settings, get_settings
 from leads_agent.llm.client import LLMClient, build_client
 from leads_agent.service.process_event import Ctx
@@ -40,7 +41,8 @@ def create_app(settings: Settings | None = None, repo: Repo | None = None, llm: 
     app = FastAPI(title="Alliance leads agent", lifespan=lifespan)
     app.state.ctx = ctx
     app.state.dispatcher = dispatcher
-    for module in (webhook, reporting, supervisor, simulator):
+    app.state.loadtest = {"status": "idle"}
+    for module in (webhook, reporting, supervisor, simulator, loadtest):
         app.include_router(module.router)
 
     @app.get("/")

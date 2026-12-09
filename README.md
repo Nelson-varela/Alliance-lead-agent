@@ -6,7 +6,7 @@ with a supervisor view. Architecture and all 25 assumptions (each pinned by a te
 ## Run it (under 10 minutes, no API key needed)
 ```bash
 uv sync
-uv run pytest                      # 322 tests, offline: behaviour + architecture rules
+uv run pytest                      # 343 tests, offline: behaviour + architecture rules
 uv run leads replay --fresh        # seed the CRM + replay data/webhook_events.jsonl
 uv run leads replay                # again: 0 processed, 147 duplicates, same end state
 uv run leads report                # funnel by alliance / executive / QR source, queues, cost
@@ -21,7 +21,7 @@ uv run leads eval --file data/conversations_eval.jsonl --runs 3
 - **Dataset replay:** 70 scans → 39 leads → 33 with an executive, 4 waiting in E06's FIFO, 2 in the supervisor queue, 1 support. **Unowned = 0.** Loads E01–E06 5/5, E08 3/3. Webinar: 40 scans → 10 leads. Flyer QRs convert 92% scan→lead, webinar QRs 42%.
 - **Extraction** (`qwen3.8-flash`, 12 labelled rows, 3 runs): **12/12 rows fully right, every field 100%** (`leads eval`). That set shaped my prompt, so it is optimistic. On 12 **new synthetic conversations** I wrote afterwards (`data/conversations_heldout.jsonl`): **11/12** on the first run; the miss was my price parser picking the converted currency ("180 dólares … equivale a 190.000 pesos argentinos"), fixed and pinned by a test. One error = 8 points.
 - **Backups:** if the main model hits quota/429/timeout the next one answers automatically (cooldowns, same-model retry on network blips); with all models down, templates and a regex baseline keep the chat going. Backups scored 11–12/12.
-- **Speed:** model answers in ~1.3–3 s (p50/p95 on the dashboard); a simulated webinar burst of 500 people writing at once was answered in under 35 s, none over a minute; if the model fails twice (5 s timeout each) a template goes out, so the first reply stays under ~15 s.
+- **Speed:** model answers in ~1.3–3 s (p50/p95 on the dashboard); 500 people writing at once all get a first reply in under 35 s with a 2 s model (dashboard button *Run webinar burst*; the people are saved in the CRM so they can be checked); if the model fails twice (5 s timeout each) a template goes out, so the first reply stays under ~15 s.
 
 ## Stack and why
 Python + FastAPI + SQLite as the CRM stand-in, all SQL in `store/`. External service rather than Salesforce: it runs in minutes, tests offline and changes quickly live; swapping the CRM means rewriting one package.
@@ -63,4 +63,4 @@ Real WhatsApp/BSP integration (out of scope); executive mobile UI (executives wo
 Point QRs at a redirect we control (counts real scans; switches an alliance on/off without reprinting). Pilot one flyer alliance, then one webinar, behind a per-alliance flag. Watch p95 first reply, time to executive, unowned = 0, scan→lead→handoff→sold, cost per lead, a weekly sample of extractions. Rollback: flag off → redirect to the executive's number as today; stored conversations stay in the CRM.
 
 ## Next, in priority order
-1. Durable queue + Postgres, persist the raw event before the 200. 2. BSP integration and executive replies through the company number. 3. Timers: silent-executive escalation and one nudge inside the free 24 h window (most webinar scans never leave a name). 4. Rate limit per contact and PII minimisation before the LLM call. 5. Bulk reassignment UI.
+1. Durable queue + Postgres, persist the raw event before the 200. 2. BSP integration and executive replies through the company number. 3. Timers: silent-executive escalation and one nudge inside the free 24 h window (most webinar scans never leave a name). 4. Rate limit per contact and PII minimisation before the LLM call. 5. Bulk reassignment beyond the waiting line (all chats of an executive, by alliance).
