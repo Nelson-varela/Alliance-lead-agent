@@ -12,7 +12,7 @@ The README summarises both and links here. Updated as the code is written.
 - **Context.** The brief allows Salesforce-native or an external service against a CRM API or a local stand-in. A reviewer must run it in under 10 minutes, and we must change it live.
 - **Decision.** Python + FastAPI service. SQLite (stdlib `sqlite3`) plays the CRM. All SQL is in `store/` (`repo.py` for writes and lookups, `report_queries.py` for report reads); `tests/unit/test_architecture.py` enforces it.
 - **Rejected.** Salesforce Developer Edition (needs a screen recording, hard to test and to edit live); SQLAlchemy ORM (more code to defend, no benefit at this size).
-- **Trade-off.** SQLite has one writer. Fine for the slice and for 2,000 conversations a month; a webinar burst is serialized per contact anyway.
+- **Trade-off.** SQLite has one writer. Fine for the slice and for 2,000 conversations a month. A file database runs in WAL mode: with one fsync per write a 500-person burst took ~70 s just to store; with WAL it takes seconds (`tests/unit/test_store_pragmas.py`).
 - **To change.** Replace the `store/` package with a Postgres or Salesforce implementation of the same `Repo` methods. Nothing else writes queries.
 
 ### D2. Functional core, thin imperative shell
@@ -30,8 +30,8 @@ The README summarises both and links here. Updated as the code is written.
 - **Trade-off.** One LLM call per inbound message costs money; the fallback guarantees the sub-minute first reply even when the LLM is down.
 - **To change.** New slot = add it to the slot list, the pydantic schema and the prompt.
 
-### D4. Idempotency by `wa_message_id`, determinism by recorded LLM output
-- **Decision.** `inbox_events.wa_message_id` is UNIQUE; a repeat is a no-op. Replay processes the file in `received_at` order; `sent_at` only orders the transcript and decides "latest valid slot wins". LLM responses are recorded keyed by (wamid, prompt_version), so replay gives the same state without an API key.
+### D4. Idempotency by `wa_message_id`, deterministic offline replay
+- **Decision.** `inbox_events.wa_message_id` is UNIQUE; a repeat is a no-op. Replay processes the file in `received_at` order; `sent_at` only orders the transcript and decides "latest valid slot wins". Replay is deterministic in the default offline mode (`LEADS_LLM_MODE=fake`: regex baseline and templates). A `recorded` mode can replay saved model answers keyed by (wamid, prompt_version), but no recording is committed: with a live model the wording of replies may differ between runs, the routing does not.
 - **"Same end state"** means an identical canonical dump of the business tables (stable IDs, no processing timestamps).
 - **Rejected.** Deduping on `event_id` (redeliveries have new ones).
 
@@ -58,7 +58,7 @@ The README summarises both and links here. Updated as the code is written.
 **Update (fallback).** `LiveClient` takes an ordered model list (`LEADS_LLM_FALLBACK_MODELS`). Quota/auth errors (400/401/403/404) cool a model down for 10 min, 429/timeouts/bad JSON for 20 s; when everything is cooling it still tries, soonest-recovering first. Network errors (`APIConnectionError`, seen as intermittent local DNS failures) are retried twice on the same model and set no cooldown. `enable_thinking=false` is sent only to `qwen*` models (others reject it with a 400). Extraction prompt v2 states that agreeing to a plan without paying is `purchased=false, timing` (found with `qwen4-35b-a3b` on conv_008). Backup results on the eval set: deepseek-v4.1-flash 12/12, kimi-k3 12/12, qwen4-35b-a3b 11/12 (v1). Pinned by `tests/unit/test_llm_fallback.py`.
 
 ### D11. Scale path
-- A 500-person webinar is ~2.2 msg/s; at ~1.5 s per LLM call that needs ≥4 calls in flight, so `AsyncOpenAI` plus K asyncio workers partitioned by hash(wa_id). Webhook only inserts into `inbox_events` and returns 200. Production: managed queue (SQS/Redis) partitioned by wa_id + Postgres.
+- A 500-person webinar over 15 minutes is ~2.2 msg/s; at ~1.5 s per LLM call that needs ≥4 calls in flight, so `AsyncOpenAI` plus 32 asyncio queues partitioned by crc32(wa_id) (`api/dispatcher.py`): order per contact, concurrency across contacts. The webhook validates, queues and answers 202; the event reaches `inbox_events` when its queue processes it, so it is not durable (D17). Measured worst case: 500 people writing at the same instant with a 2 s model all get a first reply in under 35 s (dashboard *Run webinar burst*). Production: managed queue (SQS/Redis) partitioned by wa_id + Postgres, raw event persisted before the 202.
 
 ### D12. "Hot" known customers skip the capacity check
 - A known lead whose current owner is also the alliance owner (Héctor continuing his chat with Mariana) is a conversation that already exists on that executive's side, so it does not wait for a free slot. A known lead who changes owner (Sofía, Paola) is **not** hot: it is new load for the new owner.
@@ -75,7 +75,14 @@ The README summarises both and links here. Updated as the code is written.
 - A lead parked as `unmatched` / `unknown_code` is re-attributed and routed when a late message (a QR scan sent before the name/email but delivered after) finally identifies the alliance. Handed-off conversations are never re-routed automatically.
 
 ### D16. One greeting per burst; two-word names; stalled intake goes to the supervisor
-- Two messages within 10 s asking the same thing get one reply (A3). A name needs at least two words (a single first name is asked again). `sweep` moves intakes idle ≥30 min to the supervisor (`incomplete_lead`): executives still only receive complete leads, nobody is forgotten.
+- Two messages within 2 s asking the same thing get one reply (A3). It was 10 s, which swallowed the reply to a lead who answered quickly in the simulator. A name needs at least two words (a single first name is asked again). `sweep` moves intakes idle ≥30 min to the supervisor (`incomplete_lead`): executives still only receive complete leads, nobody is forgotten.
+
+### D17. Known limits, said out loud
+- The in-process webhook queue is not durable (a crash after the 202 loses queued events); the fix is to persist the raw event before answering.
+- `first_reply` in a replay is simulated time (0 s); the real p95 must come from live webhook timing.
+- Prices in `config.py` were checked on 2026-12-06; the per-country WhatsApp rates come from third-party summaries of Meta's card and must be confirmed.
+- The offline baseline understands a bare name ("yolanda ibarra") only after the question was asked; the shuffled-arrival test documents the two contacts where order matters.
+- No auth and no webhook signature check (`X-Hub-Signature-256`): the slice runs on localhost with synthetic data. Linking a new phone to a lead on an unverified email (A6) lets someone who knows another person's email attach to their lead; production verifies the email or sends the match to the supervisor.
 
 ### D18. Streaming the reply (simulator) and measuring model latency
 - **Streaming.** `POST /api/simulate/stream` returns NDJSON (`delta` / `reset` / `final`). `LiveClient` streams only when a sink is registered for that call key (`llm/streaming.py`), so the LLM Protocol, `process_event` and replay do not change. The model answers JSON, so `ReplyExtractor` forwards only the characters of the `"reply"` field as they arrive.
@@ -89,11 +96,12 @@ The README summarises both and links here. Updated as the code is written.
 - **Cost.** Model tokens at the configured price + delivered business-to-user WhatsApp messages at Meta's service rate per market (user messages are free; the 1,000 free messages per number per month are not netted out). Reported per conversation, per lead, per QR source and per alliance. The per-country WhatsApp rates come from third-party summaries because Meta's own card is a downloadable file: confirm before quoting.
 - **Which QR works better.** Scan to lead to executive by source, plus the cost per lead of each (webinar scans that never answer land on the webinar's leads).
 
-### D17. Known limits, said out loud
-- The in-process webhook queue is not durable (a crash after the 202 loses queued events); the fix is to persist the raw event before answering.
-- `first_reply` in a replay is simulated time (0 s); the real p95 must come from live webhook timing.
-- Cost prices are placeholders in `config.py`.
-- The offline baseline understands a bare name ("yolanda ibarra") only after the question was asked; the shuffled-arrival test documents the two contacts where order matters.
+### D20. Demo tools and supervisor actions
+- **Why.** The brief scores reasoning in a live review; each claim should be provable on screen, on the CRM itself, not only in tests.
+- **Reliability checks** (`service/reliability_demo.py`): a message delivered twice, one person from two phones, and every event redelivered late and out of order, through the same `process_event` as the webhook, with the evidence (ids, counts, a fingerprint of `canonical_dump`).
+- **Webinar burst** (`api/routes/loadtest.py`): N fictional people (`example.com`, numbers nobody owns) scan one webinar QR at once and answer the agent. Saved in the CRM by default so they can be inspected; each run uses new people so a second run is not all duplicates. The model is a free stand-in with a chosen latency unless the real one is asked for.
+- **Waiting for an executive**: the oldest wait per executive and a bulk move of the oldest waiting chats (A29). **Leads** tab: every lead with phones, owner, status and latest conversation. **Delete all data**: wipe and re-seed.
+- **Trade-off.** These are demo endpoints without auth; in production they would be behind a supervisor role or switched off.
 
 ---
 
@@ -131,3 +139,5 @@ S = `tests/unit/test_signals.py`, F = `tests/unit/test_fsm_guardrails.py`, X = `
 | A25 | Carla scans a flyer QR but is an existing lead | Counts as a scan, not a new lead | `store/report_queries.py` stage `new_leads`; G (report totals in X `test_report_totals_are_consistent`) |
 | A26 | Executive leaves / number blocked | Alliances → chats → leads move; nothing lost, all audited (D13) | X `test_executive_leaves_and_nothing_is_lost` |
 | A27 | A late QR scan arrives after the lead was parked | Re-attribute and route (D15) | G `test_a_late_qr_message_re_routes_...` |
+| A28 | Supervisor reassigns a chat that has no name or email yet | Refused: an executive only receives a complete lead (the brief's handoff rule holds for manual moves too) | X `test_a_chat_without_name_and_email_cannot_be_handed_to_an_executive` |
+| A29 | A webinar leaves hundreds waiting for one executive | Supervisor moves the OLDEST waiting chats to another executive: into a chat if they have a free slot, else to the head of their line; other markets allowed but counted (language) | X `test_supervisor_moves_the_oldest_waiting_chats`, `test_moving_to_someone_with_a_free_slot_starts_the_chat` |

@@ -88,6 +88,10 @@ def eval_cmd(
 ) -> None:
     """Run the extraction on a JSONL file and write eval/results/<timestamp>.md|json."""
     settings = get_settings()
+    if settings.llm_mode == "fake" or (settings.llm_mode == "recorded" and not settings.recordings_path.exists()):
+        typer.echo("leads eval needs a model: copy .env.example to .env and set LEADS_LLM_MODE=live and "
+                   "LEADS_LLM_API_KEY. Saved results of earlier runs are in eval/reported/.", err=True)
+        raise typer.Exit(2)
     report = asyncio.run(evaluate(build_client(settings), file, settings, runs=runs))
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
